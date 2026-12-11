@@ -29,6 +29,9 @@ class MainActivity : Activity() {
 
     private val ejecutor = Executors.newSingleThreadExecutor()
     private val servidores = mutableListOf<Servidor>()
+    private var servidorActivo: Servidor? = null
+    private var usuarioActivo = ""
+    private var passwordActivo = ""
 
     private lateinit var selectorServicio: Spinner
     private lateinit var estado: TextView
@@ -238,6 +241,9 @@ class MainActivity : Activity() {
                     entrar.isEnabled = true
                     entrar.text = "INICIAR SESIÓN"
                     if (correcto) {
+                        servidorActivo = servidor
+                        usuarioActivo = user
+                        passwordActivo = pass
                         mostrarInicioConectado(servidor.nombre, user, pass)
                     } else {
                         Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show()
@@ -271,36 +277,156 @@ class MainActivity : Activity() {
     }
 
     private fun mostrarInicioConectado(nombreServicio: String, usuario: String, password: String) {
-        val pantalla = LinearLayout(this).apply {
+        val raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 40, 24, 24)
+            setPadding(16, 20, 16, 16)
             setBackgroundColor(fondo)
         }
-        pantalla.addView(TextView(this).apply {
-            text = "GM"
-            textSize = 52f
+        raiz.addView(TextView(this).apply {
+            text = "GM  SERVICIOS GM"
+            textSize = 25f
             setTextColor(naranja)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-        })
-        pantalla.addView(TextView(this).apply {
-            text = "¡BIENVENIDO!"
-            textSize = 25f
-            setTextColor(blanco)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        }, params(top = 12, bottom = 8))
-        pantalla.addView(TextView(this).apply {
+        }, params(bottom = 4))
+        raiz.addView(TextView(this).apply {
             text = "Conectado a $nombreServicio"
-            textSize = 17f
+            textSize = 13f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-        }, params(bottom = 24))
-        pantalla.addView(boton("CERRAR SESIÓN").apply {
-            setOnClickListener { mostrarLogin(); cargarServidores() }
+        }, params(bottom = 16))
+
+        val navegacion = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("INICIO", "VIVO", "PELÍCULAS", "SERIES").forEach { seccion ->
+            val b = Button(this).apply {
+                text = seccion
+                textSize = 10f
+                setTextColor(blanco)
+                isAllCaps = false
+                background = GradientDrawable().apply {
+                    setColor(naranja)
+                    cornerRadius = dp(8).toFloat()
+                }
+                setOnClickListener { cargarContenido(seccion) }
+            }
+            navegacion.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            })
+        }
+        raiz.addView(navegacion, params(bottom = 16))
+
+        val titulo = TextView(this).apply {
+            text = "INICIO"
+            textSize = 22f
+            setTextColor(blanco)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        raiz.addView(titulo, params(bottom = 8))
+
+        val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        raiz.addView(lista, anchoCompleto())
+
+        raiz.addView(boton("CERRAR SESIÓN").apply {
+            setOnClickListener {
+                servidorActivo = null
+                mostrarLogin()
+                cargarServidores()
+            }
+        }, params(top = 20))
+
+        val scroll = ScrollView(this)
+        scroll.addView(raiz)
+        setContentView(scroll)
+        cargarContenido("INICIO", lista, titulo)
+    }
+
+    private fun cargarContenido(seccion: String, listaExistente: LinearLayout? = null, tituloExistente: TextView? = null) {
+        val raiz = (window.decorView.findViewById<View>(android.R.id.content) as? ViewGroup)
+        val lista = listaExistente ?: buscarListaContenido(raiz)
+        val titulo = tituloExistente ?: buscarTituloContenido(raiz)
+        if (lista == null || titulo == null) return
+        titulo.text = seccion
+        lista.removeAllViews()
+        lista.addView(TextView(this).apply {
+            text = "Cargando contenido..."
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
         })
-        setContentView(pantalla)
+        val servidor = servidorActivo ?: return
+        val accion = when (seccion) {
+            "VIVO" -> "get_live_streams"
+            "PELÍCULAS" -> "get_vod_streams"
+            "SERIES" -> "get_series"
+            else -> "get_live_streams"
+        }
+        ejecutor.execute {
+            val nombres = mutableListOf<String>()
+            try {
+                val base = servidor.url.trim().trimEnd('/')
+                val endpoint = "$base/player_api.php?username=${java.net.URLEncoder.encode(usuarioActivo, "UTF-8")}&password=${java.net.URLEncoder.encode(passwordActivo, "UTF-8")}&action=$accion"
+                val conexion = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 20000
+                    setRequestProperty("Accept", "application/json")
+                }
+                if (conexion.responseCode == 200) {
+                    val texto = conexion.inputStream.bufferedReader().use { it.readText() }
+                    val datos = org.json.JSONArray(texto)
+                    for (i in 0 until minOf(datos.length(), 150)) {
+                        val item = datos.optJSONObject(i) ?: continue
+                        val nombre = item.optString("name", item.optString("title", ""))
+                        if (nombre.isNotBlank()) nombres.add(nombre)
+                    }
+                }
+                conexion.disconnect()
+            } catch (_: Exception) { }
+            runOnUiThread {
+                lista.removeAllViews()
+                if (nombres.isEmpty()) {
+                    lista.addView(TextView(this).apply {
+                        text = "No se pudo cargar el contenido. Verifica el servicio e intenta actualizar."
+                        textSize = 15f
+                        setTextColor(Color.LTGRAY)
+                    })
+                } else {
+                    nombres.forEachIndexed { index, nombre ->
+                        lista.addView(TextView(this).apply {
+                            text = "${index + 1}.  $nombre"
+                            textSize = 15f
+                            setTextColor(blanco)
+                            setPadding(dp(12), dp(13), dp(12), dp(13))
+                            background = campoFondo()
+                        }, params(bottom = 7))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buscarListaContenido(root: ViewGroup?): LinearLayout? {
+        if (root == null) return null
+        fun recorrer(v: View): LinearLayout? {
+            if (v is LinearLayout && v.childCount > 0) {
+                for (i in 0 until v.childCount) {
+                    val c = v.getChildAt(i)
+                    if (c is LinearLayout && c.orientation == LinearLayout.VERTICAL &&
+                        c.childCount == 0) return c
+                }
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) recorrer(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return recorrer(root)
+    }
+
+    private fun buscarTituloContenido(root: ViewGroup?): TextView? {
+        if (root == null) return null
+        fun recorrer(v: View): TextView? {
+            if (v is TextView && v.text == "INICIO") return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) recorrer(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return recorrer(root)
     }
 
     private fun cargarServidores() {
