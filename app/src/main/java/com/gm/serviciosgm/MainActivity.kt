@@ -4,12 +4,15 @@ package com.gm.serviciosgm
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import android.graphics.Bitmap
+import android.view.Gravity
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -278,131 +281,227 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
+    private data class Contenido(val nombre: String, val imagen: String, val id: String)
+
     private fun mostrarInicioConectado(nombreServicio: String, usuario: String, password: String) {
         val raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 20, 16, 16)
-            setBackgroundColor(fondo)
+            setBackgroundColor(Color.BLACK)
         }
-        raiz.addView(TextView(this).apply {
-            text = "GM  SERVICIOS GM"
-            textSize = 25f
-            setTextColor(naranja)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        }, params(bottom = 4))
-        raiz.addView(TextView(this).apply {
-            text = "Conectado a $nombreServicio"
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-        }, params(bottom = 16))
-
-        val navegacion = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("INICIO", "VIVO", "PELÍCULAS", "SERIES").forEach { seccion ->
-            val b = Button(this).apply {
-                text = seccion
-                textSize = 10f
-                setTextColor(blanco)
-                isAllCaps = false
-                background = GradientDrawable().apply {
-                    setColor(naranja)
-                    cornerRadius = dp(8).toFloat()
-                }
-                setOnClickListener { cargarContenido(seccion) }
-            }
-            navegacion.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                setMargins(dp(2), 0, dp(2), 0)
-            })
+        val scroll = ScrollView(this)
+        val contenidoRaiz = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(16))
+            setBackgroundColor(Color.BLACK)
         }
-        raiz.addView(navegacion, params(bottom = 16))
-
-        val titulo = TextView(this).apply {
-            text = "INICIO"
+        val encabezado = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        encabezado.addView(TextView(this).apply {
+            text = "▣  GM MULTIMEDIA TV"
             textSize = 22f
             setTextColor(blanco)
             typeface = Typeface.DEFAULT_BOLD
-        }
-        raiz.addView(titulo, params(bottom = 8))
+        }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        encabezado.addView(TextView(this).apply {
+            text = "⌕"
+            textSize = 34f
+            setTextColor(blanco)
+            setPadding(dp(8), 0, dp(8), 0)
+            setOnClickListener { mostrarBusqueda() }
+        })
+        encabezado.addView(TextView(this).apply {
+            text = "●"
+            textSize = 28f
+            setTextColor(naranja)
+            setOnClickListener { mostrarPerfil(nombreServicio) }
+        })
+        contenidoRaiz.addView(encabezado)
 
-        val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        listaContenido = lista
-        tituloContenido = titulo
-        raiz.addView(lista, anchoCompleto())
+        val acciones = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        acciones.addView(boton("♡  FAVORITOS").apply {
+            textSize = 12f
+            background = bordeNaranja()
+            setOnClickListener { mostrarFavoritos() }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(0, dp(8), dp(5), dp(10)) })
+        acciones.addView(boton("⟳  ACTUALIZAR LISTA").apply {
+            textSize = 12f
+            background = bordeNaranja()
+            setOnClickListener { mostrarInicioConectado(nombreServicio, usuario, password) }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(5), dp(8), 0, dp(10)) })
+        contenidoRaiz.addView(acciones)
 
-        raiz.addView(boton("CERRAR SESIÓN").apply {
-            setOnClickListener {
-                servidorActivo = null
-                mostrarLogin()
-                cargarServidores()
+        val banner = TextView(this).apply {
+            text = "GM MULTIMEDIA TV\n\nTU ENTRETENIMIENTO EN UN SOLO LUGAR\n\nPelículas  •  Series  •  Canales en vivo"
+            textSize = 21f
+            setTextColor(blanco)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(30), dp(18), dp(30))
+            background = GradientDrawable(GradientDrawable.Orientation.BL_TR, intArrayOf(Color.rgb(70,25,5), Color.BLACK, Color.rgb(35,15,55))).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), naranja)
             }
-        }, params(top = 20))
+        }
+        contenidoRaiz.addView(banner, params(bottom = 16))
 
-        val scroll = ScrollView(this)
-        scroll.addView(raiz)
-        setContentView(scroll)
-        cargarContenido("INICIO", lista, titulo)
+        val zona = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        contenidoRaiz.addView(zona)
+        scroll.addView(contenidoRaiz)
+        raiz.addView(scroll, LinearLayout.LayoutParams.MATCH_PARENT.let { LinearLayout.LayoutParams(it, 0, 1f) })
+
+        val barra = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(12,12,12))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(55,55,55))
+            }
+        }
+        listOf("⌂\nINICIO", "▣\nVIVO", "▧\nPELÍCULAS", "▤\nSERIES").forEachIndexed { index, label ->
+            barra.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (index == 0) naranja else blanco)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setOnClickListener { cargarContenido(listOf("INICIO","VIVO","PELÍCULAS","SERIES")[index]) }
+            }, LinearLayout.LayoutParams(0, dp(58), 1f))
+        }
+        raiz.addView(barra)
+        setContentView(raiz)
+        listaContenido = zona
+        tituloContenido = TextView(this)
+        cargarContenido("INICIO", zona, tituloContenido)
+    }
+
+    private fun bordeNaranja() = GradientDrawable().apply {
+        setColor(Color.BLACK)
+        cornerRadius = dp(12).toFloat()
+        setStroke(dp(2), naranja)
     }
 
     private fun cargarContenido(seccion: String, listaExistente: LinearLayout? = null, tituloExistente: TextView? = null) {
         val lista = listaExistente ?: if (::listaContenido.isInitialized) listaContenido else return
-        val titulo = tituloExistente ?: if (::tituloContenido.isInitialized) tituloContenido else return
-        titulo.text = seccion
         lista.removeAllViews()
-        lista.addView(TextView(this).apply {
-            text = "Cargando contenido..."
-            textSize = 15f
-            setTextColor(Color.LTGRAY)
-        })
         val servidor = servidorActivo ?: return
-        val accion = when (seccion) {
-            "VIVO" -> "get_live_streams"
-            "PELÍCULAS" -> "get_vod_streams"
-            "SERIES" -> "get_series"
-            else -> "get_live_streams"
+        if (seccion == "INICIO") {
+            cargarGrupo(servidor, "get_vod_streams", "Hoy recomendado", lista, 12)
+            cargarGrupo(servidor, "get_live_streams", "Canales en vivo", lista, 12)
+            cargarGrupo(servidor, "get_series", "Series populares", lista, 12)
+        } else {
+            val accion = when (seccion) {
+                "VIVO" -> "get_live_streams"
+                "PELÍCULAS" -> "get_vod_streams"
+                else -> "get_series"
+            }
+            cargarGrupo(servidor, accion, seccion, lista, 100)
         }
+    }
+
+    private fun cargarGrupo(servidor: Servidor, accion: String, titulo: String, destino: LinearLayout, limite: Int) {
+        val encabezado = TextView(this).apply {
+            text = titulo
+            textSize = 20f
+            setTextColor(blanco)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        destino.addView(encabezado)
+        val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(fila) }
+        destino.addView(horizontal)
+        val cargando = TextView(this).apply {
+            text = "Cargando contenido..."
+            setTextColor(Color.LTGRAY)
+            textSize = 13f
+        }
+        destino.addView(cargando)
         ejecutor.execute {
-            val nombres = mutableListOf<String>()
+            val items = mutableListOf<Contenido>()
             try {
                 val base = servidor.url.trim().trimEnd('/')
                 val endpoint = "$base/player_api.php?username=${java.net.URLEncoder.encode(usuarioActivo, "UTF-8")}&password=${java.net.URLEncoder.encode(passwordActivo, "UTF-8")}&action=$accion"
-                val conexion = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000
-                    readTimeout = 20000
-                    setRequestProperty("Accept", "application/json")
-                }
-                if (conexion.responseCode == 200) {
-                    val texto = conexion.inputStream.bufferedReader().use { it.readText() }
-                    val datos = org.json.JSONArray(texto)
-                    for (i in 0 until minOf(datos.length(), 150)) {
-                        val item = datos.optJSONObject(i) ?: continue
-                        val nombre = item.optString("name", item.optString("title", ""))
-                        if (nombre.isNotBlank()) nombres.add(nombre)
+                val c = (URL(endpoint).openConnection() as HttpURLConnection).apply { connectTimeout=20000; readTimeout=20000 }
+                if (c.responseCode == 200) {
+                    val arr = org.json.JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+                    for (i in 0 until minOf(arr.length(), limite)) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = o.optString("name", o.optString("title", ""))
+                        if (name.isNotBlank()) items.add(Contenido(name, o.optString("stream_icon", o.optString("cover", o.optString("cover_big", ""))), o.optString("stream_id", o.optString("series_id", ""))))
                     }
                 }
-                conexion.disconnect()
+                c.disconnect()
             } catch (_: Exception) { }
             runOnUiThread {
-                lista.removeAllViews()
-                if (nombres.isEmpty()) {
-                    lista.addView(TextView(this).apply {
-                        text = "No se pudo cargar el contenido. Verifica el servicio e intenta actualizar."
-                        textSize = 15f
+                destino.removeView(cargando)
+                if (items.isEmpty()) {
+                    destino.addView(TextView(this).apply {
+                        text = "No hay contenido disponible en esta sección."
                         setTextColor(Color.LTGRAY)
+                        textSize = 14f
                     })
                 } else {
-                    nombres.forEachIndexed { index, nombre ->
-                        lista.addView(TextView(this).apply {
-                            text = "${index + 1}.  $nombre"
-                            textSize = 15f
-                            setTextColor(blanco)
-                            setPadding(dp(12), dp(13), dp(12), dp(13))
+                    items.forEach { item ->
+                        val tarjeta = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(4), dp(4), dp(4), dp(8))
+                            setOnClickListener { Toast.makeText(this@MainActivity, item.nombre, Toast.LENGTH_SHORT).show() }
+                        }
+                        val imagen = ImageView(this).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
                             background = campoFondo()
-                        }, params(bottom = 7))
+                            layoutParams = LinearLayout.LayoutParams(dp(116), dp(154))
+                        }
+                        tarjeta.addView(imagen)
+                        tarjeta.addView(TextView(this).apply {
+                            text = item.nombre
+                            setTextColor(blanco)
+                            textSize = 12f
+                            maxLines = 2
+                            setPadding(dp(2), dp(5), dp(2), 0)
+                        }, LinearLayout.LayoutParams(dp(116), ViewGroup.LayoutParams.WRAP_CONTENT))
+                        fila.addView(tarjeta)
+                        if (item.imagen.startsWith("http")) cargarImagen(item.imagen, imagen)
                     }
                 }
             }
         }
+    }
+
+    private fun cargarImagen(url: String, vista: ImageView) {
+        ejecutor.execute {
+            try {
+                val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout=10000; readTimeout=10000 }
+                val bitmap = c.inputStream.use { BitmapFactory.decodeStream(it) }
+                c.disconnect()
+                if (bitmap != null) runOnUiThread { vista.setImageBitmap(bitmap) }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun mostrarBusqueda() {
+        val campo = EditText(this).apply { hint = "Buscar películas, series o canales"; setTextColor(blanco); setHintTextColor(Color.LTGRAY) }
+        AlertDialog.Builder(this).setTitle("Buscar").setView(campo)
+            .setPositiveButton("BUSCAR") { _, _ -> Toast.makeText(this, "Busca en las secciones de contenido.", Toast.LENGTH_LONG).show() }
+            .setNegativeButton("CERRAR", null).show()
+    }
+
+    private fun mostrarPerfil(servicio: String) {
+        AlertDialog.Builder(this).setTitle("Mi perfil")
+            .setMessage("Servicio: $servicio\nUsuario: $usuarioActivo")
+            .setPositiveButton("Cerrar sesión") { _, _ -> servidorActivo=null; mostrarLogin(); cargarServidores() }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun mostrarFavoritos() {
+        AlertDialog.Builder(this).setTitle("Favoritos")
+            .setMessage("Aquí aparecerán los canales, películas y series que marques como favoritos.")
+            .setPositiveButton("Cerrar", null).show()
     }
 
     private fun cargarServidores() {
