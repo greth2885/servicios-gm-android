@@ -11,6 +11,11 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.content.pm.ActivityInfo
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import android.widget.*
 import android.graphics.Bitmap
 import org.json.JSONObject
@@ -35,6 +40,9 @@ class MainActivity : Activity() {
     private var servidorActivo: Servidor? = null
     private var usuarioActivo = ""
     private var passwordActivo = ""
+    private var reproductor: ExoPlayer? = null
+    private var vistaReproductor: PlayerView? = null
+    private var orientacionAnterior = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 
     private lateinit var selectorServicio: Spinner
     private lateinit var estado: TextView
@@ -281,7 +289,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
-    private data class Contenido(val nombre: String, val imagen: String, val id: String)
+    private data class Contenido(val nombre: String, val imagen: String, val id: String, val tipo: String, val extension: String)
 
     private fun mostrarInicioConectado(nombreServicio: String, usuario: String, password: String) {
         val raiz = LinearLayout(this).apply {
@@ -432,7 +440,7 @@ class MainActivity : Activity() {
                     for (i in 0 until minOf(arr.length(), limite)) {
                         val o = arr.optJSONObject(i) ?: continue
                         val name = o.optString("name", o.optString("title", ""))
-                        if (name.isNotBlank()) items.add(Contenido(name, o.optString("stream_icon", o.optString("cover", o.optString("cover_big", ""))), o.optString("stream_id", o.optString("series_id", ""))))
+                        if (name.isNotBlank()) items.add(Contenido(name, o.optString("stream_icon", o.optString("cover", o.optString("cover_big", ""))), o.optString("stream_id", o.optString("series_id", "")), accion, o.optString("container_extension", "mp4")))
                     }
                 }
                 c.disconnect()
@@ -450,7 +458,7 @@ class MainActivity : Activity() {
                         val tarjeta = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(4), dp(4), dp(4), dp(8))
-                            setOnClickListener { Toast.makeText(this@MainActivity, item.nombre, Toast.LENGTH_SHORT).show() }
+                            setOnClickListener { abrirContenido(item) }
                         }
                         val imagen = ImageView(this).apply {
                             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -471,6 +479,116 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun abrirContenido(item: Contenido) {
+        if (item.tipo == "get_series") {
+            cargarEpisodios(item)
+            return
+        }
+        val tipoRuta = if (item.tipo == "get_live_streams") "live" else "movie"
+        val extension = if (tipoRuta == "live") "ts" else item.extension.ifBlank { "mp4" }
+        val url = "${servidorActivo?.url?.trimEnd('/')}/$tipoRuta/$usuarioActivo/$passwordActivo/${item.id}.$extension"
+        reproducir(url, item.nombre)
+    }
+
+    private fun cargarEpisodios(serie: Contenido) {
+        val servidor = servidorActivo ?: return
+        ejecutor.execute {
+            val episodios = mutableListOf<Pair<String, String>>()
+            try {
+                val base = servidor.url.trimEnd('/')
+                val endpoint = "$base/player_api.php?username=${java.net.URLEncoder.encode(usuarioActivo, "UTF-8")}&password=${java.net.URLEncoder.encode(passwordActivo, "UTF-8")}&action=get_series_info&series_id=${serie.id}"
+                val c = (URL(endpoint).openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 20000 }
+                if (c.responseCode == 200) {
+                    val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    val temporadas = json.optJSONObject("episodes")
+                    if (temporadas != null) {
+                        val keys = temporadas.keys()
+                        while (keys.hasNext()) {
+                            val temporada = temporadas.optJSONArray(keys.next()) ?: continue
+                            for (i in 0 until temporada.length()) {
+                                val ep = temporada.optJSONObject(i) ?: continue
+                                val id = ep.optString("id")
+                                val ext = ep.optString("container_extension", "mp4")
+                                val nombre = ep.optString("title", "Episodio ${i + 1}")
+                                if (id.isNotBlank()) episodios.add(Pair("$nombre|$id|$ext", nombre))
+                            }
+                        }
+                    }
+                }
+                c.disconnect()
+            } catch (_: Exception) { }
+            runOnUiThread {
+                if (episodios.isEmpty()) {
+                    Toast.makeText(this, "No se pudieron cargar los episodios.", Toast.LENGTH_LONG).show()
+                } else {
+                    AlertDialog.Builder(this).setTitle(serie.nombre)
+                        .setItems(episodios.map { it.second }.toTypedArray()) { _, which ->
+                            val partes = episodios[which].first.split("|")
+                            val url = "${servidor.url.trimEnd('/')}/series/$usuarioActivo/$passwordActivo/${partes[1]}.${partes[2]}"
+                            reproducir(url, partes[0])
+                        }.setNegativeButton("Cerrar", null).show()
+                }
+            }
+        }
+    }
+
+    private fun reproducir(url: String, titulo: String) {
+        try {
+            reproductor?.release()
+            val pantalla = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Color.BLACK)
+            }
+            val controles = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            controles.addView(TextView(this).apply {
+                text = "‹  VOLVER"
+                textSize = 16f
+                setTextColor(blanco)
+                setOnClickListener { cerrarReproductor() }
+            })
+            controles.addView(TextView(this).apply {
+                text = titulo
+                textSize = 15f
+                setTextColor(blanco)
+                maxLines = 1
+                setPadding(dp(16), 0, 0, 0)
+            })
+            vistaReproductor = PlayerView(this).apply {
+                useController = true
+                controllerAutoShow = true
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+            }
+            pantalla.addView(controles)
+            pantalla.addView(vistaReproductor)
+            setContentView(pantalla)
+            orientacionAnterior = requestedOrientation
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            reproductor = ExoPlayer.Builder(this).build().also { exo ->
+                vistaReproductor?.player = exo
+                exo.setMediaItem(MediaItem.fromUri(url))
+                exo.prepare()
+                exo.playWhenReady = true
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "No se pudo abrir el reproductor.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun cerrarReproductor() {
+        reproductor?.release()
+        reproductor = null
+        vistaReproductor = null
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        val servicio = servidorActivo ?: return mostrarLogin()
+        mostrarInicioConectado(servicio.nombre, usuarioActivo, passwordActivo)
     }
 
     private fun cargarImagen(url: String, vista: ImageView) {
@@ -646,6 +764,8 @@ class MainActivity : Activity() {
         (valor * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        reproductor?.release()
+        reproductor = null
         ejecutor.shutdown()
         super.onDestroy()
     }
