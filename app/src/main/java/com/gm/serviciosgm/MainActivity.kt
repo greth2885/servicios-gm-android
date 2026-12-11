@@ -209,11 +209,41 @@ class MainActivity : Activity() {
                     .apply()
             }
 
-            Toast.makeText(
-                this,
-                "Lista la selección. La autenticación se conectará en el siguiente paso.",
-                Toast.LENGTH_LONG
-            ).show()
+            val servidor = servidores[selectorServicio.selectedItemPosition]
+            entrar.isEnabled = false
+            entrar.text = "CONECTANDO..."
+            ejecutor.execute {
+                var correcto = false
+                var mensaje = "No hay conexión verifica tus datos de acceso nuevamente o contacta a tu proveedor de servicio"
+                try {
+                    val base = servidor.url.trim().trimEnd('/')
+                    val separador = if (base.contains("?")) "&" else "?"
+                    val endpoint = "$base/player_api.php${separador}username=${java.net.URLEncoder.encode(user, "UTF-8")}&password=${java.net.URLEncoder.encode(pass, "UTF-8")}"
+                    val conexion = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 15000
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    if (conexion.responseCode == 200) {
+                        val respuesta = conexion.inputStream.bufferedReader().use { it.readText() }
+                        val datos = JSONObject(respuesta)
+                        val info = datos.optJSONObject("user_info")
+                        correcto = info?.optInt("auth", 0) == 1
+                        if (correcto) mensaje = "Conexión exitosa"
+                    }
+                    conexion.disconnect()
+                } catch (_: Exception) { }
+                runOnUiThread {
+                    entrar.isEnabled = true
+                    entrar.text = "INICIAR SESIÓN"
+                    if (correcto) {
+                        mostrarInicioConectado(servidor.nombre, user, pass)
+                    } else {
+                        Toast.makeText(this, mensaje, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
 
         val demo = boton("AUTODEMO")
@@ -238,6 +268,39 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.addView(raiz)
         setContentView(scroll)
+    }
+
+    private fun mostrarInicioConectado(nombreServicio: String, usuario: String, password: String) {
+        val pantalla = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(24, 40, 24, 24)
+            setBackgroundColor(fondo)
+        }
+        pantalla.addView(TextView(this).apply {
+            text = "GM"
+            textSize = 52f
+            setTextColor(naranja)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        })
+        pantalla.addView(TextView(this).apply {
+            text = "¡BIENVENIDO!"
+            textSize = 25f
+            setTextColor(blanco)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }, params(top = 12, bottom = 8))
+        pantalla.addView(TextView(this).apply {
+            text = "Conectado a $nombreServicio"
+            textSize = 17f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+        }, params(bottom = 24))
+        pantalla.addView(boton("CERRAR SESIÓN").apply {
+            setOnClickListener { mostrarLogin(); cargarServidores() }
+        })
+        setContentView(pantalla)
     }
 
     private fun cargarServidores() {
