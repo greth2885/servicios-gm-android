@@ -289,7 +289,7 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
-    private data class Contenido(val nombre: String, val imagen: String, val id: String, val tipo: String, val extension: String)
+    private data class Contenido(val nombre: String, val imagen: String, val id: String, val tipo: String, val extension: String, val categoriaId: String = "")
 
     private fun mostrarInicioConectado(nombreServicio: String, usuario: String, password: String) {
         val raiz = LinearLayout(this).apply {
@@ -397,17 +397,185 @@ class MainActivity : Activity() {
         val lista = listaExistente ?: if (::listaContenido.isInitialized) listaContenido else return
         lista.removeAllViews()
         val servidor = servidorActivo ?: return
+
         if (seccion == "INICIO") {
             cargarGrupo(servidor, "get_vod_streams", "Hoy recomendado", lista, 12)
             cargarGrupo(servidor, "get_live_streams", "Canales en vivo", lista, 12)
             cargarGrupo(servidor, "get_series", "Series populares", lista, 12)
-        } else {
-            val accion = when (seccion) {
-                "VIVO" -> "get_live_streams"
-                "PELÍCULAS" -> "get_vod_streams"
-                else -> "get_series"
+            return
+        }
+
+        val accion = when (seccion) {
+            "VIVO" -> "get_live_streams"
+            "PELÍCULAS" -> "get_vod_streams"
+            else -> "get_series"
+        }
+        val accionCategorias = when (seccion) {
+            "VIVO" -> "get_live_categories"
+            "PELÍCULAS" -> "get_vod_categories"
+            else -> "get_series_categories"
+        }
+
+        val encabezado = TextView(this).apply {
+            text = seccion
+            textSize = 21f
+            setTextColor(blanco)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        lista.addView(encabezado)
+
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val categoriasScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+        }
+        val categorias = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(6), dp(8))
+        }
+        categoriasScroll.addView(categorias)
+        val resultadosScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+        }
+        val resultados = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(5), 0, 0, dp(12))
+        }
+        resultadosScroll.addView(resultados)
+        panel.addView(categoriasScroll, LinearLayout.LayoutParams(dp(132), ViewGroup.LayoutParams.MATCH_PARENT))
+        panel.addView(resultadosScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        lista.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(560)))
+
+        val cargando = TextView(this).apply {
+            text = "Cargando categorías y contenido..."
+            setTextColor(Color.LTGRAY)
+            textSize = 14f
+        }
+        resultados.addView(cargando)
+
+        ejecutor.execute {
+            val categoriasData = mutableListOf<Pair<String, String>>()
+            val items = mutableListOf<Contenido>()
+            try {
+                val base = servidor.url.trimEnd('/')
+                fun solicitar(accionApi: String): String {
+                    val endpoint = "$base/player_api.php?username=${java.net.URLEncoder.encode(usuarioActivo, "UTF-8")}&password=${java.net.URLEncoder.encode(passwordActivo, "UTF-8")}&action=$accionApi"
+                    val conexion = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 18000
+                        readTimeout = 25000
+                    }
+                    return try {
+                        if (conexion.responseCode == 200) conexion.inputStream.bufferedReader().use { it.readText() } else ""
+                    } finally {
+                        conexion.disconnect()
+                    }
+                }
+
+                val jsonCategorias = org.json.JSONArray(solicitar(accionCategorias))
+                for (i in 0 until jsonCategorias.length()) {
+                    val cat = jsonCategorias.optJSONObject(i) ?: continue
+                    val id = cat.optString("category_id")
+                    val nombre = cat.optString("category_name")
+                    if (id.isNotBlank() && nombre.isNotBlank()) categoriasData.add(Pair(id, nombre))
+                }
+
+                val jsonItems = org.json.JSONArray(solicitar(accion))
+                for (i in 0 until jsonItems.length()) {
+                    val o = jsonItems.optJSONObject(i) ?: continue
+                    val nombre = o.optString("name", o.optString("title", ""))
+                    val id = o.optString("stream_id", o.optString("series_id", ""))
+                    if (nombre.isNotBlank() && id.isNotBlank()) {
+                        items.add(
+                            Contenido(
+                                nombre,
+                                o.optString("stream_icon", o.optString("cover", o.optString("cover_big", ""))),
+                                id,
+                                accion,
+                                o.optString("container_extension", "mp4"),
+                                o.optString("category_id", "")
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) { }
+
+            runOnUiThread {
+                resultados.removeAllViews()
+                categorias.removeAllViews()
+                if (items.isEmpty()) {
+                    resultados.addView(TextView(this).apply {
+                        text = "No se pudo cargar el contenido. Revisa la conexión del servicio."
+                        setTextColor(Color.LTGRAY)
+                        textSize = 14f
+                    })
+                    return@runOnUiThread
+                }
+
+                fun mostrarItems(categoryId: String?) {
+                    resultados.removeAllViews()
+                    val filtrados = if (categoryId == null) items else items.filter { it.categoriaId == categoryId }
+                    if (filtrados.isEmpty()) {
+                        resultados.addView(TextView(this).apply {
+                            text = "No hay contenido en esta categoría."
+                            setTextColor(Color.LTGRAY)
+                            textSize = 14f
+                            setPadding(dp(8), dp(12), dp(8), dp(12))
+                        })
+                    }
+                    filtrados.forEach { item ->
+                        val fila = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(5), dp(8), dp(4), dp(8))
+                            setOnClickListener { abrirContenido(item) }
+                        }
+                        val imagen = ImageView(this).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            background = campoFondo()
+                            layoutParams = LinearLayout.LayoutParams(dp(58), dp(76))
+                        }
+                        fila.addView(imagen)
+                        val textos = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(8), 0, 0, 0)
+                        }
+                        textos.addView(TextView(this).apply {
+                            text = item.nombre
+                            setTextColor(blanco)
+                            textSize = 14f
+                            maxLines = 2
+                        })
+                        textos.addView(TextView(this).apply {
+                            text = if (seccion == "VIVO") "Canal" else if (seccion == "PELÍCULAS") "Película" else "Serie"
+                            setTextColor(Color.LTGRAY)
+                            textSize = 11f
+                        })
+                        fila.addView(textos, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        resultados.addView(fila)
+                        if (item.imagen.startsWith("http")) cargarImagen(item.imagen, imagen)
+                    }
+                }
+
+                val botonTodos = TextView(this).apply {
+                    text = "•  Todos"
+                    textSize = 15f
+                    setTextColor(naranja)
+                    setPadding(dp(7), dp(13), dp(4), dp(13))
+                    setOnClickListener { mostrarItems(null) }
+                }
+                categorias.addView(botonTodos)
+                categoriasData.forEach { (id, nombre) ->
+                    categorias.addView(TextView(this).apply {
+                        text = "•  $nombre"
+                        textSize = 14f
+                        setTextColor(blanco)
+                        maxLines = 2
+                        setPadding(dp(7), dp(13), dp(4), dp(13))
+                        setOnClickListener { mostrarItems(id) }
+                    })
+                }
+                mostrarItems(null)
             }
-            cargarGrupo(servidor, accion, seccion, lista, 100)
         }
     }
 
@@ -440,7 +608,7 @@ class MainActivity : Activity() {
                     for (i in 0 until minOf(arr.length(), limite)) {
                         val o = arr.optJSONObject(i) ?: continue
                         val name = o.optString("name", o.optString("title", ""))
-                        if (name.isNotBlank()) items.add(Contenido(name, o.optString("stream_icon", o.optString("cover", o.optString("cover_big", ""))), o.optString("stream_id", o.optString("series_id", "")), accion, o.optString("container_extension", "mp4")))
+                        if (name.isNotBlank()) items.add(Contenido(name, o.optString("stream_icon", o.optString("cover", o.optString("cover_big", ""))), o.optString("stream_id", o.optString("series_id", "")), accion, o.optString("container_extension", "mp4"), o.optString("category_id", "")))
                     }
                 }
                 c.disconnect()
