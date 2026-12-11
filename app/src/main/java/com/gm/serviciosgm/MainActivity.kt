@@ -13,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import android.graphics.Bitmap
-import android.view.Gravity
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
