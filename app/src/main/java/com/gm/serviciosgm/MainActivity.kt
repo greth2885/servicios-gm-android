@@ -593,12 +593,30 @@ class MainActivity : Activity() {
 
     private fun cargarImagen(url: String, vista: ImageView) {
         ejecutor.execute {
+            var conexion: HttpURLConnection? = null
             try {
-                val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout=10000; readTimeout=10000 }
-                val bitmap = c.inputStream.use { BitmapFactory.decodeStream(it) }
-                c.disconnect()
-                if (bitmap != null) runOnUiThread { vista.setImageBitmap(bitmap) }
-            } catch (_: Exception) { }
+                conexion = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    doInput = true
+                }
+                val bytes = conexion.inputStream.use { it.readBytes() }
+                val opciones = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)
+                opciones.inSampleSize = 4
+                opciones.inJustDecodeBounds = false
+                opciones.inPreferredConfig = Bitmap.Config.RGB_565
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opciones)
+                if (bitmap != null && !isFinishing && !isDestroyed) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) vista.setImageBitmap(bitmap)
+                        else bitmap.recycle()
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                conexion?.disconnect()
+            }
         }
     }
 
