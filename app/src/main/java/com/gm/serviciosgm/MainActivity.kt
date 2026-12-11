@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var campoUsuario: EditText
     private lateinit var campoPassword: EditText
     private lateinit var recordar: CheckBox
+    private lateinit var listaContenido: LinearLayout
+    private lateinit var tituloContenido: TextView
 
     private val prefs by lazy {
         getSharedPreferences("servicios_gm", MODE_PRIVATE)
@@ -324,6 +326,8 @@ class MainActivity : Activity() {
         raiz.addView(titulo, params(bottom = 8))
 
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        listaContenido = lista
+        tituloContenido = titulo
         raiz.addView(lista, anchoCompleto())
 
         raiz.addView(boton("CERRAR SESIÓN").apply {
@@ -341,10 +345,8 @@ class MainActivity : Activity() {
     }
 
     private fun cargarContenido(seccion: String, listaExistente: LinearLayout? = null, tituloExistente: TextView? = null) {
-        val raiz = (window.decorView.findViewById<View>(android.R.id.content) as? ViewGroup)
-        val lista = listaExistente ?: buscarListaContenido(raiz)
-        val titulo = tituloExistente ?: buscarTituloContenido(raiz)
-        if (lista == null || titulo == null) return
+        val lista = listaExistente ?: if (::listaContenido.isInitialized) listaContenido else return
+        val titulo = tituloExistente ?: if (::tituloContenido.isInitialized) tituloContenido else return
         titulo.text = seccion
         lista.removeAllViews()
         lista.addView(TextView(this).apply {
@@ -401,32 +403,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-    }
-
-    private fun buscarListaContenido(root: ViewGroup?): LinearLayout? {
-        if (root == null) return null
-        fun recorrer(v: View): LinearLayout? {
-            if (v is LinearLayout && v.childCount > 0) {
-                for (i in 0 until v.childCount) {
-                    val c = v.getChildAt(i)
-                    if (c is LinearLayout && c.orientation == LinearLayout.VERTICAL &&
-                        c.childCount == 0) return c
-                }
-            }
-            if (v is ViewGroup) for (i in 0 until v.childCount) recorrer(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        return recorrer(root)
-    }
-
-    private fun buscarTituloContenido(root: ViewGroup?): TextView? {
-        if (root == null) return null
-        fun recorrer(v: View): TextView? {
-            if (v is TextView && v.text == "INICIO") return v
-            if (v is ViewGroup) for (i in 0 until v.childCount) recorrer(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        return recorrer(root)
     }
 
     private fun cargarServidores() {
