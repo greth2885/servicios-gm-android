@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
-import android.text.InputType
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,13 +26,15 @@ class MainActivity : Activity() {
     private val fondo = Color.rgb(10, 10, 10)
     private val naranja = Color.rgb(255, 112, 0)
     private val blanco = Color.WHITE
-    private val ejecutor = Executors.newSingleThreadExecutor()
 
-    private var servidores = listOf<Servidor>()
-    private lateinit var servicio: Spinner
+    private val ejecutor = Executors.newSingleThreadExecutor()
+    private val servidores = mutableListOf<Servidor>()
+
+    private lateinit var selectorServicio: Spinner
     private lateinit var estado: TextView
-    private lateinit var usuario: EditText
-    private lateinit var password: EditText
+    private lateinit var botonActualizar: Button
+    private lateinit var campoUsuario: EditText
+    private lateinit var campoPassword: EditText
     private lateinit var recordar: CheckBox
 
     private val prefs by lazy {
@@ -42,8 +43,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         window.statusBarColor = fondo
         window.navigationBarColor = fondo
+
         mostrarBienvenida()
     }
 
@@ -52,7 +55,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(28, 28, 28, 28)
-            setBackgroundColor(Color.BLACK)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.BLACK, Color.rgb(24, 12, 4), Color.BLACK)
+            )
         }
 
         pantalla.addView(TextView(this).apply {
@@ -79,10 +85,15 @@ class MainActivity : Activity() {
         }, params(top = 28))
 
         setContentView(pantalla)
-        pantalla.postDelayed({ mostrarLogin() }, 1500)
+
+        pantalla.postDelayed({
+            mostrarLogin()
+            cargarServidores()
+        }, 1500)
     }
 
     private fun mostrarLogin() {
+
         val raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -111,10 +122,11 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-        }, params(top = 6, bottom = 24))
+        }, params(top = 6, bottom = 25))
 
-        servicio = Spinner(this).apply {
+        selectorServicio = Spinner(this).apply {
             background = campoFondo()
+            setPadding(12, 8, 12, 8)
         }
 
         estado = TextView(this).apply {
@@ -124,12 +136,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
 
-        val actualizar = boton("ACTUALIZAR LISTA")
-        actualizar.setOnClickListener {
-            cargarServidores()
+        botonActualizar = boton("ACTUALIZAR LISTA").apply {
+            setOnClickListener {
+                cargarServidores()
+            }
         }
 
-        usuario = EditText(this).apply {
+        campoUsuario = EditText(this).apply {
             hint = "Usuario"
             setHintTextColor(Color.LTGRAY)
             setTextColor(blanco)
@@ -140,14 +153,13 @@ class MainActivity : Activity() {
             setText(prefs.getString("usuario", "") ?: "")
         }
 
-        password = EditText(this).apply {
+        campoPassword = EditText(this).apply {
             hint = "Contraseña"
             setHintTextColor(Color.LTGRAY)
             setTextColor(blanco)
             textSize = 16f
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_VARIATION_PASSWORD
+            inputType = 129
             setPadding(18, 14, 18, 14)
             background = campoFondo()
         }
@@ -161,22 +173,25 @@ class MainActivity : Activity() {
         }
 
         val entrar = boton("INICIAR SESIÓN")
+
         entrar.setOnClickListener {
+
+            val user = campoUsuario.text.toString().trim()
+            val pass = campoPassword.text.toString()
+
             if (servidores.isEmpty()) {
                 Toast.makeText(
                     this,
-                    "Primero actualiza la lista de servicios.",
+                    "No hay servicios disponibles. Actualiza la lista.",
                     Toast.LENGTH_LONG
                 ).show()
                 return@setOnClickListener
             }
 
-            if (usuario.text.isNullOrBlank() ||
-                password.text.isNullOrBlank()
-            ) {
+            if (user.isBlank() || pass.isBlank()) {
                 Toast.makeText(
                     this,
-                    "Ingresa usuario y contraseña.",
+                    "Ingresa tu usuario y contraseña.",
                     Toast.LENGTH_LONG
                 ).show()
                 return@setOnClickListener
@@ -184,7 +199,7 @@ class MainActivity : Activity() {
 
             if (recordar.isChecked) {
                 prefs.edit()
-                    .putString("usuario", usuario.text.toString().trim())
+                    .putString("usuario", user)
                     .putBoolean("recordar", true)
                     .apply()
             } else {
@@ -196,112 +211,132 @@ class MainActivity : Activity() {
 
             Toast.makeText(
                 this,
-                "La conexión de acceso se configurará en el siguiente paso.",
+                "Lista la selección. La autenticación se conectará en el siguiente paso.",
                 Toast.LENGTH_LONG
             ).show()
         }
 
         val demo = boton("AUTODEMO")
+
         demo.setOnClickListener {
             Toast.makeText(
                 this,
-                "AUTODEMO se configurará desde el panel web.",
+                "AUTODEMO se conectará con el panel en el siguiente paso.",
                 Toast.LENGTH_LONG
             ).show()
         }
 
-        raiz.addView(servicio, params(bottom = 10))
-        raiz.addView(estado, params(bottom = 8))
-        raiz.addView(actualizar, params(bottom = 18))
-        raiz.addView(usuario, params(bottom = 14))
-        raiz.addView(password, params(bottom = 10))
+        raiz.addView(selectorServicio, params(bottom = 8))
+        raiz.addView(botonActualizar, params(bottom = 6))
+        raiz.addView(estado, params(bottom = 18))
+        raiz.addView(campoUsuario, params(bottom = 14))
+        raiz.addView(campoPassword, params(bottom = 10))
         raiz.addView(recordar, params(bottom = 18))
         raiz.addView(entrar, params(bottom = 12))
         raiz.addView(demo)
 
-        setContentView(raiz)
-        cargarServidores()
+        val scroll = ScrollView(this)
+        scroll.addView(raiz)
+        setContentView(scroll)
     }
 
     private fun cargarServidores() {
-        estado.text = "Consultando servicios disponibles..."
+
+        botonActualizar.isEnabled = false
+        estado.text = "Consultando servicios del panel..."
 
         ejecutor.execute {
-            var conexion: HttpURLConnection? = null
+
+            var resultado = mutableListOf<Servidor>()
+            var mensaje = "No se pudo conectar con el panel."
 
             try {
-                conexion = URL(
+                val conexion = URL(
                     "https://gmmultimedio.top/serviciosgm/api.php?accion=servidores"
                 ).openConnection() as HttpURLConnection
 
                 conexion.requestMethod = "GET"
                 conexion.connectTimeout = 15000
                 conexion.readTimeout = 15000
-                conexion.setRequestProperty("Accept", "application/json")
+                conexion.setRequestProperty(
+                    "Accept",
+                    "application/json"
+                )
 
-                val respuesta = conexion.inputStream.bufferedReader().use {
-                    it.readText()
-                }
+                val codigo = conexion.responseCode
 
-                val json = JSONObject(respuesta)
+                if (codigo == 200) {
 
-                if (!json.optBoolean("ok")) {
-                    throw Exception("No se pudo consultar la lista")
-                }
+                    val respuesta = conexion.inputStream
+                        .bufferedReader()
+                        .use { it.readText() }
 
-                val lista = json.optJSONArray("servidores")
-                    ?: throw Exception("No hay lista de servicios")
+                    val json = JSONObject(respuesta)
 
-                val resultado = mutableListOf<Servidor>()
+                    if (json.optBoolean("ok")) {
 
-                for (i in 0 until lista.length()) {
-                    val item = lista.getJSONObject(i)
+                        val lista = json.optJSONArray("servidores")
 
-                    resultado.add(
-                        Servidor(
-                            item.optInt("id"),
-                            item.optString("nombre"),
-                            item.optString("url")
-                        )
-                    )
-                }
+                        if (lista != null) {
+                            for (i in 0 until lista.length()) {
 
-                runOnUiThread {
-                    servidores = resultado
+                                val item = lista.getJSONObject(i)
 
-                    val nombres = resultado.map { it.nombre }
+                                resultado.add(
+                                    Servidor(
+                                        item.optInt("id"),
+                                        item.optString("nombre"),
+                                        item.optString("url")
+                                    )
+                                )
+                            }
+                        }
 
-                    val adaptador = ArrayAdapter(
-                        this,
-                        android.R.layout.simple_spinner_item,
-                        nombres
-                    )
+                        mensaje = if (resultado.isEmpty()) {
+                            "No hay servicios activos en el panel."
+                        } else {
+                            "Servicios disponibles: ${resultado.size}"
+                        }
 
-                    adaptador.setDropDownViewResource(
-                        android.R.layout.simple_spinner_dropdown_item
-                    )
-
-                    servicio.adapter = adaptador
-
-                    if (resultado.isEmpty()) {
-                        estado.text = "No hay servicios disponibles."
                     } else {
-                        estado.text =
-                            "${resultado.size} servicio(s) disponible(s)"
+                        mensaje = "El panel no pudo entregar los servicios."
                     }
+
+                } else {
+                    mensaje = "Error de conexión con el panel."
                 }
+
+                conexion.disconnect()
 
             } catch (e: Exception) {
-                runOnUiThread {
-                    estado.text = "No se pudo cargar la lista. Intenta actualizar."
-                    Toast.makeText(
-                        this,
-                        "No hay conexión con el panel.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                mensaje = "No hay conexión con el panel. Intenta actualizar."
+            }
+
+            runOnUiThread {
+
+                servidores.clear()
+                servidores.addAll(resultado)
+
+                val nombres = if (servidores.isEmpty()) {
+                    listOf("No hay servicios disponibles")
+                } else {
+                    servidores.map { it.nombre }
                 }
-            } finally {
-                conexion?.disconnect()
+
+                val adaptador = ArrayAdapter(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    nombres
+                )
+
+                adaptador.setDropDownViewResource(
+                    android.R.layout.simple_spinner_dropdown_item
+                )
+
+                selectorServicio.adapter = adaptador
+
+                estado.text = mensaje
+                botonActualizar.isEnabled = true
             }
         }
     }
@@ -334,14 +369,20 @@ class MainActivity : Activity() {
     private fun params(
         top: Int = 0,
         bottom: Int = 0
-    ) = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply {
-        topMargin = dp(top)
-        bottomMargin = dp(bottom)
-    }
+    ) =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(top)
+            bottomMargin = dp(bottom)
+        }
 
     private fun dp(valor: Int) =
         (valor * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        ejecutor.shutdown()
+        super.onDestroy()
+    }
 }
